@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Export CSV - รายงานการออกปฏิบัติงาน</title>
+  <style>
+    body { font-family: sans-serif; padding: 18px; background:#fff; color:#111; }
+    h1 { color:#c00; text-align:left; }
+    .controls { display:flex; gap:12px; align-items:center; flex-wrap:wrap; margin-bottom:16px; }
+    label { font-weight:600; margin-right:8px; }
+    input[type="month"] { padding:6px 8px; border:1px solid #ccc; border-radius:6px; }
+    button { background:#c00; color:#fff; border:none; padding:8px 12px; border-radius:8px; cursor:pointer; font-weight:700; }
+    button:disabled { opacity:0.6; cursor:not-allowed; }
+    table { width:100%; border-collapse:collapse; margin-top:14px; }
+    th, td { padding:8px 10px; border:1px solid #e5e5e5; text-align:left; }
+    th { background:#f8f8f8; }
+    .small { font-size:13px; color:#555; }
+    #message { margin-top:12px; color:#555; }
+
+    .admin-btn{
+  display:inline-block; margin-bottom:15px; margin-right:10px;
+  background:#c00; color:#fff; padding:8px 16px;
+  border-radius:8px; text-decoration:none; font-weight:bold;
+  box-shadow:0 3px 6px rgba(0,0,0,0.15); transition:0.3s;
+}
+.admin-btn:hover{ background:#a00; }
+  </style>
+</head>
+<body>
+    <div>
+        <a href="admin.html" class="admin-btn">Back to ADMIN</a>
+    </div>
+  <h1>📥 Export CSV — รายงานการออกปฏิบัติงาน</h1>
+
+  <div class="controls">
+    <div>
+      <label for="month">เลือกเดือน:</label>
+      <input id="month" type="month" />
+    </div>
+
+    <div>
+      <label for="includeZero" class="small">แสดงคนที่ไม่มีรายการด้วย</label>
+      <input id="includeZero" type="checkbox" checked />
+    </div>
+
+    <div>
+      <button id="loadBtn">โหลดข้อมูล</button>
+    </div>
+
+    <div>
+      <button id="exportBtn" disabled>⬇️ ดาวน์โหลด CSV</button>
+    </div>
+  </div>
+
+  <div id="message" class="small">เลือกเดือน แล้วกด "โหลดข้อมูล" เพื่อดูสรุปก่อน export</div>
+
+  <div id="tableWrap"></div>
+
+  <!-- Firebase SDK (module) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-app.js";
+    import { getFirestore, collection, getDocs } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-firestore.js";
+
+    // --- ใส่ค่า firebaseConfig ของโปรเจกต์คุณ (ใช้ค่าเดียวกับไฟล์อื่นในโปรเจกต์ได้) ---
+    const firebaseConfig = {
+      apiKey: "AIzaSyCua-GV6L-yz4cQNlSeQwRFNyOvzRQKO9Q",
+      authDomain: "events-92057.firebaseapp.com",
+      projectId: "events-92057",
+      storageBucket: "events-92057.appspot.com",
+      messagingSenderId: "33581889849",
+      appId: "1:33581889849:web:184cede4ec9f2eb363d0e8"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    const monthInput = document.getElementById("month");
+    const loadBtn = document.getElementById("loadBtn");
+    const exportBtn = document.getElementById("exportBtn");
+    const tableWrap = document.getElementById("tableWrap");
+    const message = document.getElementById("message");
+    const includeZeroCheckbox = document.getElementById("includeZero");
+
+    // เก็บผลลัพธ์หลัง load เพื่อใช้ export
+    let currentReport = [];
+
+    // เริ่มต้นเดือนเป็นเดือนปัจจุบัน (ตัวเลือกสะดวก)
+    (function setDefaultMonth(){
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = (now.getMonth()+1).toString().padStart(2,"0");
+      monthInput.value = `${y}-${m}`;
+    })();
+
+    // แปลง string "YYYY-MM-DD" เป็น Date (ปลอดภัยเมื่อตัวข้อมูลถูกเก็บเป็น string)
+    function parseYMD(ymd){
+      if(!ymd) return null;
+      // ถ้าอยู่ในรูป YYYY-MM-DD
+      const parts = ymd.split("-");
+      if(parts.length < 3) return null;
+      const y = parseInt(parts[0],10);
+      const m = parseInt(parts[1],10)-1;
+      const d = parseInt(parts[2],10);
+      return new Date(y,m,d);
+    }
+
+    // ฟังก์ชันโหลดข้อมูลและสร้างสรุป
+    loadBtn.addEventListener("click", async ()=>{
+      const monthValue = monthInput.value; // "YYYY-MM"
+      if(!monthValue) { alert("กรุณาเลือกเดือนก่อน"); return; }
+      loadBtn.disabled = true;
+      exportBtn.disabled = true;
+      tableWrap.innerHTML = "";
+      message.textContent = "กำลังโหลดข้อมูล... กรุณารอสั้นๆ";
+      currentReport = [];
+
+      try {
+        // ดึงรายการ events ทั้งหมด (เล็ก-กลาง โค้ดนี้ filter ฝั่ง client)
+        const eventsSnap = await getDocs(collection(db,"events"));
+        const events = [];
+        eventsSnap.forEach(s => {
+          const d = s.data();
+          d._id = s.id;
+          events.push(d);
+        });
+
+        // ดึงรายชื่อ workers จาก collection "workers"
+        const workersSnap = await getDocs(collection(db,"workers"));
+        const workers = [];
+        workersSnap.forEach(s => {
+          const name = s.data().name;
+          if(name) workers.push(name);
+        });
+
+        // สร้าง map สำหรับเก็บสถิติ
+        const stats = new Map();
+
+        // ถ้าต้องการรวมชื่อที่มาจาก events แต่ไม่ได้อยู่ใน workers collection ให้ใส่ด้วย
+        const ensureWorker = name => {
+          if(!name) return;
+          if(!stats.has(name)){
+            stats.set(name, { name, total:0, finished:0, notFinished:0 });
+          }
+        };
+
+        // เเตะลง map ของ workers ที่มีใน collection เพื่อให้แสดง (ถ้าเลือก includeZero = true)
+        if(includeZeroCheckbox.checked){
+          workers.forEach(w => ensureWorker(w));
+        }
+
+        // กำหนดช่วงเวลาของเดือนที่เลือก (เริ่มต้นวันแรก ถึงวันสุดท้าย)
+        const [yStr,mStr] = monthValue.split("-");
+        const year = parseInt(yStr,10);
+        const monthIndex = parseInt(mStr,10)-1;
+        const monthStart = new Date(year, monthIndex, 1);
+        const monthEnd = new Date(year, monthIndex+1, 1); // exclusive
+
+        // วน events แล้วนับถ้าจัดในเดือนนั้น (ใช้วันที่ start เป็นตัวกำหนด)
+        for(const ev of events){
+          // ถ้ามีฟิลด์ start ที่เป็น YYYY-MM-DD
+          const startDate = parseYMD(ev.start);
+          if(!startDate) continue;
+
+          // ถ้า startDate อยู่ในเดือนที่เลือก (เดือนเริ่ม ≤ start < เดือนถัดไป)
+          if(startDate >= monthStart && startDate < monthEnd){
+            const workerList = Array.isArray(ev.workers) ? ev.workers : (ev.workers ? [ev.workers] : []);
+            for(const w of workerList){
+              if(!w) continue;
+              ensureWorker(w);
+              const rec = stats.get(w);
+              rec.total += 1;
+              const st = ev.status || "";
+              if(st === "เรียบร้อย") rec.finished += 1;
+              if(st === "ไม่เรียบร้อย") rec.notFinished += 1;
+            }
+          }
+        }
+
+        // ถ้มีคนที่เคยออกปฏิบัติงาน (มาจาก events) แต่ไม่อยู่ใน workers collection ก็เพิ่มชื่อเหล่านั้นด้วย
+        // (ensureWorker เรียกแล้วจึงมีอยู่ใน stats)
+
+        // เตรียม array เพื่อแสดงผลและ export (เรียงตามชื่อ)
+        const rows = Array.from(stats.values()).sort((a,b)=> a.name.localeCompare(b.name,"th"));
+
+        // กำหนด currentReport
+        currentReport = rows;
+
+        // แสดงตาราง
+        if(rows.length === 0){
+          tableWrap.innerHTML = `<div class="small">ไม่พบรายการสำหรับเดือน ${monthValue}</div>`;
+          message.textContent = "ไม่มีข้อมูลในเดือนที่เลือก";
+          exportBtn.disabled = true;
+        } else {
+          let html = `<table>
+            <thead><tr>
+              <th>ชื่อผู้ปฏิบัติงาน</th>
+              <th>จำนวนครั้งที่ออกปฏิบัติงาน (Total)</th>
+              <th>งานเรียบร้อย (Finished)</th>
+              <th>งานไม่เรียบร้อย (Not Finished)</th>
+            </tr></thead><tbody>`;
+          rows.forEach(r => {
+            html += `<tr>
+              <td>${r.name}</td>
+              <td>${r.total}</td>
+              <td>${r.finished}</td>
+              <td>${r.notFinished}</td>
+            </tr>`;
+          });
+          html += `</tbody></table>`;
+          tableWrap.innerHTML = html;
+          message.textContent = `พบ ${rows.length} รายการสำหรับเดือน ${monthValue}`;
+          exportBtn.disabled = false;
+        }
+
+      } catch (err) {
+        console.error(err);
+        alert("เกิดข้อผิดพลาดขณะดึงข้อมูล — ดู console สำหรับรายละเอียด");
+        message.textContent = "เกิดข้อผิดพลาดในการโหลดข้อมูล";
+      } finally {
+        loadBtn.disabled = false;
+      }
+    });
+
+// ฟังก์ชันแปลงข้อมูลเป็น CSV และดาวน์โหลด
+exportBtn.addEventListener("click", ()=>{
+  if(!currentReport || currentReport.length === 0){
+    alert("ไม่มีข้อมูลให้ export");
+    return;
+  }
+  const monthValue = monthInput.value || "";
+  // CSV header
+  const header = ["เดือน","ชื่อผู้ปฏิบัติงาน","จำนวนครั้งที่ออกปฏิบัติงาน","งานเรียบร้อย","งานไม่เรียบร้อย"];
+  const lines = [ header.join(",") ];
+
+  currentReport.forEach(r => {
+    const fields = [
+      `"${monthValue}"`,
+      `"${String(r.name).replace(/"/g,'""')}"`,
+      r.total,
+      r.finished,
+      r.notFinished
+    ];
+    lines.push(fields.join(","));
+  });
+
+  // ✅ ใส่ BOM เพื่อให้ Excel แสดงภาษาไทยถูกต้อง
+  const csvContent = "\uFEFF" + lines.join("\n");
+
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+  const fname = `รายงานปฏิบัติงาน-${monthValue || "ไม่ระบุเดือน"}.csv`;
+
+  const link = document.createElement("a");
+  const url = URL.createObjectURL(blob);
+  link.href = url;
+  link.download = fname;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+});
+  </script>
+</body>
+</html>

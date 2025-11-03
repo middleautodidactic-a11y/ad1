@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>จัดการระบบ AUTODIDACTIC</title>
+<style>
+body {
+  font-family: sans-serif;
+  background: #fff;
+  color: #c00;
+  margin: 0;
+  padding: 20px;
+  box-sizing: border-box;
+}
+h1 {
+  text-align: center;
+  color: #c00;
+}
+section {
+  border: 2px solid #c00;
+  border-radius: 12px;
+  padding: 20px;
+  margin: 20px auto;
+  max-width: 900px;
+  background: #fff;
+}
+h2 {
+  margin-top: 0;
+  border-bottom: 1px solid #c00;
+  padding-bottom: 8px;
+}
+ .export-csv-btn , .back-btn{
+  display:inline-block; margin-bottom:15px; margin-right:10px;
+  background:#c00; color:#fff; padding:8px 16px;
+  border-radius:8px; text-decoration:none; font-weight:bold;
+  box-shadow:0 3px 6px rgba(0,0,0,0.15); transition:0.3s;
+}
+  .export-csv-btn:hover , .back-btn:hover { background:#a00; }
+
+.event-item {
+  border: 1px solid #c00;
+  border-radius: 8px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+.event-actions button {
+  margin-right: 5px;
+}
+.name-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border: 1px solid #c00;
+  border-radius: 6px;
+  padding: 5px 10px;
+  margin-bottom: 6px;
+}
+@media(max-width:700px){
+  section { width: 95%; }
+}
+</style>
+</head>
+<body>
+
+<h1>🛠 ระบบจัดการ AUTODIDACTIC</h1>
+
+<!-- 🔙 ปุ่มกลับไปหน้าแรก -->
+<div>
+  <a href="calendar_admin.html" class="back-btn">Back</a>
+  <a href="export-csv.html" class="export-csv-btn">Export File  To CSV</a>
+</div>
+<div>
+
+<section id="eventSection">
+  <h2>STOREAGE</h2>
+  <div id="eventList">กำลังโหลด...</div>
+</section>
+
+<section id="nameSection">
+  <h2>👤 จัดการรายชื่อ</h2>
+
+  <div style="margin-bottom:10px;">
+    <select id="nameType">
+      <option value="worker">ผู้ปฏิบัติงาน</option>
+      <option value="assigner">คนที่สั่งงาน</option>
+    </select>
+    <input type="text" id="newName" placeholder="กรอกชื่อใหม่...">
+    <button id="addNameBtn">เพิ่มชื่อ</button>
+  </div>
+
+  <div style="display:flex; gap:20px; flex-wrap:wrap;">
+    <div style="flex:1;">
+      <h3>ผู้ปฏิบัติงาน</h3>
+      <div id="workerList"></div>
+    </div>
+    <div style="flex:1;">
+      <h3>คนที่สั่งงาน</h3>
+      <div id="assignerList"></div>
+    </div>
+  </div>
+</section>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-app.js";
+import { getFirestore, collection, getDocs, addDoc, deleteDoc, doc } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCua-GV6L-yz4cQNlSeQwRFNyOvzRQKO9Q",
+  authDomain: "events-92057.firebaseapp.com",
+  projectId: "events-92057",
+  storageBucket: "events-92057.appspot.com",
+  messagingSenderId: "33581889849",
+  appId: "1:33581889849:web:184cede4ec9f2eb363d0e8"
+};
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+// ---------- ปุ่มกลับ ----------
+window.goBack = ()=>{
+  window.location.href = "calendar_admin.html"; // เปลี่ยนได้ตามหน้าเป้าหมาย
+}
+
+// ---------- โหลดรายการงาน ----------
+async function loadEvents(){
+  const eventList = document.getElementById("eventList");
+  eventList.innerHTML = "⏳ กำลังโหลด...";
+  const snap = await getDocs(collection(db, "events"));
+  if (snap.empty) {
+    eventList.innerHTML = "<i>ไม่มีข้อมูลงาน</i>";
+    return;
+  }
+
+  eventList.innerHTML = "";
+  snap.forEach(docSnap=>{
+    const d = docSnap.data();
+    const div = document.createElement("div");
+    div.className = "event-item";
+    div.innerHTML = `
+      <strong>${d.jobNumber || "-"} | ${(d.workers||[]).join(", ")}</strong><br>
+      📍 ${d.location}<br>
+      🧰 ${(d.jobTypes||[]).join(", ")}<br>
+      📅 ${d.start} → ${d.end}<br>
+      🧑‍💼 ${(d.assigners||[]).join(", ")}<br>
+      🔖 <b>${d.status}</b><br>
+      <div class="event-actions">
+        <button onclick="printEvent('${docSnap.id}')">🖨 ปริ้น</button>
+        <button onclick="editEvent('${docSnap.id}')">✏ แก้ไข</button>
+        <button onclick="deleteEvent('${docSnap.id}')">🗑 ลบ</button>
+      </div>
+    `;
+    eventList.appendChild(div);
+  });
+}
+
+window.deleteEvent = async id=>{
+  if(confirm("ต้องการลบงานนี้ใช่หรือไม่?")){
+    await deleteDoc(doc(db, "events", id));
+    loadEvents();
+  }
+}
+
+window.printEvent = id=>{
+  const url = new URL("report.html", window.location.href);
+  url.searchParams.set("id", id);
+  window.open(url, "_blank");
+}
+
+// ---------- ปุ่มแก้ไข ----------
+window.editEvent = id=>{
+  const url = new URL("edit.html", window.location.href);
+  url.searchParams.set("id", id);
+  window.location.href = url;
+}
+
+// ---------- จัดการชื่อ ----------
+async function loadNames(){
+  const workerList = document.getElementById("workerList");
+  const assignerList = document.getElementById("assignerList");
+  workerList.innerHTML = "⏳ กำลังโหลด...";
+  assignerList.innerHTML = "⏳ กำลังโหลด...";
+
+  const wSnap = await getDocs(collection(db, "workers"));
+  const aSnap = await getDocs(collection(db, "assigners"));
+
+  workerList.innerHTML = "";
+  assignerList.innerHTML = "";
+
+  wSnap.forEach(d=>{
+    const data = d.data();
+    const div = document.createElement("div");
+    div.className = "name-item";
+    div.innerHTML = `${data.name} <button onclick="deleteName('workers','${d.id}')">❌</button>`;
+    workerList.appendChild(div);
+  });
+
+  aSnap.forEach(d=>{
+    const data = d.data();
+    const div = document.createElement("div");
+    div.className = "name-item";
+    div.innerHTML = `${data.name} <button onclick="deleteName('assigners','${d.id}')">❌</button>`;
+    assignerList.appendChild(div);
+  });
+}
+
+window.deleteName = async (col, id)=>{
+  if(confirm("ต้องการลบชื่อนี้ใช่หรือไม่?")){
+    await deleteDoc(doc(db, col, id));
+    loadNames();
+  }
+}
+
+document.getElementById("addNameBtn").addEventListener("click", async ()=>{
+  const name = document.getElementById("newName").value.trim();
+  const type = document.getElementById("nameType").value;
+  if(!name) return alert("กรุณากรอกชื่อก่อน");
+  const col = type==="worker" ? "workers" : "assigners";
+  await addDoc(collection(db, col), {name});
+  document.getElementById("newName").value = "";
+  loadNames();
+});
+
+loadEvents();
+loadNames();
+</script>
+
+</body>
+</html>

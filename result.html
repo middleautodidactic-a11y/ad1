@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>📊 สรุปจำนวนครั้งที่ออกปฏิบัติงานรายเดือน (แยกตามบุคคล)</title>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body {
+  font-family: 'Prompt', sans-serif;
+  background: #fff;
+  color: #c00;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+header {
+  background: #c00;
+  color: #fff;
+  padding: 12px 20px;
+  font-size: 18px;
+  font-weight: bold;
+  text-align: center;
+}
+#backButton {
+  display: inline-block;
+  margin: 20px auto 0;
+  background-color: #c00;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 20px;
+  font-size: 16px;
+  cursor: pointer;
+  transition: background 0.2s ease-in-out;
+}
+#backButton:hover {
+  background-color: #900;
+}
+#chartContainer {
+  flex: 1;
+  max-width: 1200px;
+  margin: 20px auto 40px;
+  padding: 20px;
+  background: #fff;
+  border: 2px solid #c00;
+  border-radius: 12px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+}
+canvas {
+  width: 100%;
+  height: 650px;
+}
+footer {
+  background: #c00;
+  color: #fff;
+  text-align: center;
+  padding: 10px;
+  font-size: 14px;
+}
+</style>
+</head>
+<body>
+
+<header>📊 สรุปจำนวนครั้งที่ออกปฏิบัติงานรายเดือน (แยกตามบุคคล)</header>
+
+<!-- ✅ ปุ่มกลับ -->
+<button id="backButton" onclick="location.href='manager.html'">⬅ กลับไปหน้า Manager</button>
+
+<div id="chartContainer">
+  <canvas id="workChart"></canvas>
+</div>
+
+<footer>&copy; 2025 AUTODIDACTIC</footer>
+
+<script type="module">
+// ✅ Firebase
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-app.js";
+import { getFirestore, collection, getDocs } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCua-GV6L-yz4cQNlSeQwRFNyOvzRQKO9Q",
+  authDomain: "events-92057.firebaseapp.com",
+  projectId: "events-92057",
+  storageBucket: "events-92057.appspot.com",
+  messagingSenderId: "33581889849",
+  appId: "1:33581889849:web:184cede4ec9f2eb363d0e8"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+function getMonthKey(dateField) {
+  let date;
+  if (typeof dateField === "string") {
+    date = new Date(dateField);
+  } else if (dateField?.seconds) {
+    date = new Date(dateField.seconds * 1000);
+  } else return null;
+
+  if (isNaN(date)) return null;
+  const monthNames = ["ม.ค.","ก.พ.","มี.ค.","เม.ย.","พ.ค.","มิ.ย.","ก.ค.","ส.ค.","ก.ย.","ต.ค.","พ.ย.","ธ.ค."];
+  return `${monthNames[date.getMonth()]} ${date.getFullYear()}`;
+}
+
+async function loadWorkData() {
+  const snapshot = await getDocs(collection(db, "events"));
+  const monthlyData = {};
+  const allWorkers = new Set();
+
+  snapshot.forEach(docItem => {
+    const data = docItem.data();
+    const monthKey = getMonthKey(data.start);
+    if (!monthKey) return;
+
+    if (Array.isArray(data.workers)) {
+      data.workers.forEach(name => {
+        if (!name) return;
+        allWorkers.add(name);
+        if (!monthlyData[monthKey]) monthlyData[monthKey] = {};
+        monthlyData[monthKey][name] = (monthlyData[monthKey][name] || 0) + 1;
+      });
+    } else if (typeof data.workers === "string" && data.workers.trim() !== "") {
+      const name = data.workers.trim();
+      allWorkers.add(name);
+      if (!monthlyData[monthKey]) monthlyData[monthKey] = {};
+      monthlyData[monthKey][name] = (monthlyData[monthKey][name] || 0) + 1;
+    }
+  });
+
+  return { monthlyData, allWorkers: [...allWorkers] };
+}
+
+async function renderChart() {
+  const { monthlyData, allWorkers } = await loadWorkData();
+
+  const months = Object.keys(monthlyData).sort((a, b) => {
+    const monthsOrder = ["ม.ค.","ก.พ.","มี.ค.","เม.ย.","พ.ค.","มิ.ย.","ก.ค.","ส.ค.","ก.ย.","ต.ค.","พ.ย.","ธ.ค."];
+    const [ma, ya] = a.split(" ");
+    const [mb, yb] = b.split(" ");
+    return (parseInt(ya) - parseInt(yb)) || (monthsOrder.indexOf(ma) - monthsOrder.indexOf(mb));
+  });
+
+  if (months.length === 0) {
+    document.getElementById("chartContainer").innerHTML = "<p>❌ ไม่พบข้อมูลวันที่ใน Firestore</p>";
+    return;
+  }
+
+  const chartData = allWorkers.map(name => {
+    return months.map(m => monthlyData[m]?.[name] || 0);
+  });
+
+  const colors = [
+    "#c00", "#007bff", "#28a745", "#ffc107", "#6f42c1", "#20c997",
+    "#fd7e14", "#6610f2", "#e83e8c", "#198754", "#0dcaf0"
+  ];
+
+  const datasets = months.map((month, i) => ({
+    label: month,
+    data: chartData.map(row => row[i]),
+    backgroundColor: colors[i % colors.length],
+    borderRadius: 6
+  }));
+
+  const ctx = document.getElementById("workChart").getContext("2d");
+
+  new Chart(ctx, {
+    type: "bar",
+    data: {
+      labels: allWorkers,
+      datasets: datasets
+    },
+    options: {
+      indexAxis: "y",
+      responsive: true,
+      plugins: {
+        title: {
+          display: true,
+          text: "จำนวนครั้งที่แต่ละคนออกปฏิบัติงาน (แยกตามเดือน)",
+          color: "#c00",
+          font: { size: 18 }
+        },
+        legend: { position: "bottom" },
+        tooltip: { mode: "index", intersect: false }
+      },
+      scales: {
+        x: { beginAtZero: true, ticks: { stepSize: 1, color: "#333" } },
+        y: { ticks: { color: "#333" } }
+      }
+    }
+  });
+}
+
+renderChart();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>จัดการงาน AUTODIDACTIC</title>
+<style>
+body { font-family: sans-serif; background: #fff; color: #c00; margin: 0; padding: 20px; display: flex; flex-direction: row; justify-content: center; gap: 20px; flex-wrap: wrap; box-sizing: border-box; }
+h2, h3 { text-align: center; color: #c00; }
+form { flex: 1 1 300px; max-width: 500px; background: #fff; border: 2px solid #c00; padding: 20px; border-radius: 12px; box-sizing: border-box; }
+.input-line { width: 100%; padding: 8px 5px; border: none; border-bottom: 2px solid #c00; outline: none; font-size: 16px; background: transparent; color: #c00; margin: 12px 0; box-sizing: border-box; }
+textarea.input-line { height: 80px; resize: none; }
+button { width: 100%; padding: 10px; margin: 8px 0; border-radius: 6px; background: #c00; color: #fff; font-weight: bold; border: none; cursor: pointer; box-sizing: border-box; }
+button:hover { background:#a00; }
+a.btn-back { display: inline-block; margin-top: 10px; text-align: center; background: #aaa; color: #fff; padding: 10px 20px; border-radius: 6px; text-decoration: none; }
+.dropdown { position: relative; width: 100%; margin-bottom: 12px; }
+.dropdown-btn { width: 100%; padding: 5px 8px; border: none; border-bottom: 2px solid #c00; background: transparent; color: #c00; font-size: 16px; text-align: left; cursor: pointer; display: flex; flex-wrap: wrap; gap: 5px; min-height: 36px; align-items: center; }
+.dropdown-content { display: none; position: absolute; background-color: #fff; border: 1px solid #c00; border-radius: 8px; box-shadow: 0 2px 8px rgba(0,0,0,0.15); z-index: 10; width: 100%; max-height: 200px; overflow-y: auto; padding: 5px; }
+.dropdown-content label { display: flex; align-items: center; justify-content: space-between; padding: 5px 10px; cursor: pointer; }
+.dropdown-content label:hover { background: #fee; }
+.selected-name { background: #c00; color: #fff; border-radius: 12px; padding: 2px 6px; display: inline-flex; align-items: center; gap: 4px; font-size: 14px; }
+#sidePanel { flex: 1 1 250px; min-width: 250px; border: 2px solid #c00; border-radius: 12px; padding: 20px; background: #fff; box-sizing: border-box; max-height: 90vh; overflow-y: auto; }
+.event-item { border: 1px solid #c00; border-radius: 8px; padding: 10px; margin-bottom: 10px; word-break: break-word; }
+.event-actions button { width: auto; padding: 6px 10px; margin-right: 5px; font-size: 14px; }
+.print-btn { background: #555; }
+.print-btn:hover { background: #333; }
+@media(max-width:900px){ body { flex-direction: column; align-items: center; } form, #sidePanel { width: 95%; max-width: 500px; } }
+</style>
+</head>
+<body>
+
+<form id="eventForm">
+  <h2 id="formTitle">เพิ่มงานใหม่</h2>
+  <input type="hidden" id="eventId">
+
+  <label>หมายเลขงาน (ใส่เองหรือเว้นว่างได้):</label>
+  <input type="text" id="jobNumber" class="input-line" placeholder="เช่น JOB-001 (ไม่บังคับ)">
+
+  
+  <label>คนที่สั่งงาน:</label>
+  <div class="dropdown">
+    <button type="button" class="dropdown-btn" id="assignedByBtn">เลือกชื่อ</button>
+    <div class="dropdown-content" id="assignedByList"></div>
+  </div>
+
+
+  <label>วันที่เริ่ม:</label>
+  <input type="date" id="start" class="input-line" required>
+
+  <label>วันที่สิ้นสุด:</label>
+  <input type="date" id="end" class="input-line" required>
+
+  
+  <label>สถานที่:</label>
+  <input type="text" id="location" class="input-line" required>
+
+  <label>ลักษณะงาน:</label>
+  <div id="jobTypeGroup" class="checkbox-group"><br>
+    <label><input type="checkbox" value="ส่งมอบ"> ส่งมอบ</label>
+    <label><input type="checkbox" value="ฝึกอบรม"> ฝึกอบรม</label>
+    <label><input type="checkbox" value="ออกแสดงสินค้า"> ออกแสดงสินค้า</label>
+    <label><input type="checkbox" value="ตรวจเช็ค/ซ่อม"> ตรวจเช็ค/ซ่อม</label>
+    <label><input type="checkbox" value="Visit"> Visit</label>
+    <label><input type="checkbox" id="otherJobTypeCheck" value="อื่นๆ"> อื่นๆ:
+      <input type="text" id="otherJobTypeText" placeholder="ระบุ..." style="width:150px;">
+    </label>
+  </div>
+
+  
+  <label><br>รายละเอียดงาน:</label>
+  <textarea id="details" class="input-line" placeholder="ใส่รายละเอียดงาน..." required></textarea>
+  
+  <label>ผู้ปฏิบัติงาน:</label>
+  <div class="dropdown">
+    <button type="button" class="dropdown-btn" id="titleBtn">เลือกชื่อ</button>
+    <div class="dropdown-content" id="titleList"></div>
+  </div>
+
+  
+
+
+
+ 
+  <button type="submit">บันทึก</button>
+  <a href="calendar_admin.html" class="btn-back">⬅ กลับไปปฏิทิน</a>
+</form>
+
+<div id="sidePanel">
+  <h3>🧾 รายการงาน</h3>
+  <div id="eventList"></div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-app.js";
+import { getFirestore, collection, doc, getDocs, addDoc, deleteDoc, updateDoc, getDoc } from "https://www.gstatic.com/firebasejs/12.3.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCua-GV6L-yz4cQNlSeQwRFNyOvzRQKO9Q",
+  authDomain: "events-92057.firebaseapp.com",
+  projectId: "events-92057",
+  storageBucket: "events-92057.appspot.com",
+  messagingSenderId: "33581889849",
+  appId: "1:33581889849:web:184cede4ec9f2eb363d0e8"
+};
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+const eventList = document.getElementById("eventList");
+const titleBtn = document.getElementById("titleBtn");
+const titleList = document.getElementById("titleList");
+const assignedByBtn = document.getElementById("assignedByBtn");
+const assignedByList = document.getElementById("assignedByList");
+
+async function loadEvents() {
+  eventList.innerHTML = "";
+  const snap = await getDocs(collection(db, "events"));
+  snap.forEach(docSnap => {
+    const data = docSnap.data();
+    const div = document.createElement("div");
+    div.className = "event-item";
+    const isApproved = data.status === "อนุมัติ";
+    const isFinished = data.status === "เรียบร้อย" || data.status === "ไม่เรียบร้อย";
+
+         let buttonsHTML = "";
+
+        // 🎯 เงื่อนไขแสดงปุ่ม
+        if (isApproved) {
+          // ✅ แสดงเฉพาะปุ่มพิมพ์
+          buttonsHTML = `
+            <div class="event-actions">
+              <button class="print-btn" onclick="printEvent('${docSnap.id}')">🖨 พิมพ์</button>
+              <button class="delete-btn" onclick="deleteEvent('${docSnap.id}')">🗑 ลบ</button>
+            </div>
+          `;
+        } else if (!isFinished) {
+          // 🟡 ยังไม่อนุมัติ → แสดงทุกปุ่ม
+          buttonsHTML = `
+            <div class="event-actions">
+              <button class="edit-btn" onclick="editEvent('${docSnap.id}')">✏️ แก้ไข</button>
+              <button class="print-btn" onclick="printEvent('${docSnap.id}')">🖨 พิมพ์</button>
+              <button class="delete-btn" onclick="deleteEvent('${docSnap.id}')">🗑 ลบ</button>
+            </div>
+          `;
+        }
+        // 🔹 ถ้าเป็น "เรียบร้อย" หรือ "ไม่เรียบร้อย" จะไม่มีปุ่มเลย
+
+        div.innerHTML = `
+          <strong>${data.jobNumber || "-"} | ${(data.workers || []).join(", ")}</strong><br>
+          📍 ${data.location}<br>
+          🧰 ${(data.jobTypes || []).join(", ")}<br>
+          📅 ${data.start} → ${data.end}<br>
+          🧑‍💼 ${(data.assigners || []).join(", ")}<br>
+          📌 สถานะ: <strong>${data.status || "รออนุมัติ"}</strong><br>
+          ${buttonsHTML}
+        `;
+
+        eventList.appendChild(div);
+      });
+    }
+
+window.deleteEvent = async id => {
+  if(confirm("ลบงานนี้หรือไม่?")){
+    await deleteDoc(doc(db,"events",id));
+    await loadEvents();
+  }
+}
+
+window.editEvent = async id => {
+  const docRef = doc(db,"events",id);
+  const docSnap = await getDoc(docRef);
+  const data = docSnap.data();
+  if(!data) return alert("ไม่พบข้อมูล");
+
+  if (data.status === "อนุมัติ") {
+    alert("ไม่สามารถแก้ไขงานที่อนุมัติแล้วได้");
+    return;
+  }
+
+  document.getElementById("eventId").value = id;
+  document.getElementById("jobNumber").value = data.jobNumber || "";
+  document.getElementById("location").value = data.location;
+  document.getElementById("details").value = data.details;
+  document.getElementById("start").value = data.start;
+  document.getElementById("end").value = data.end;
+
+  document.querySelectorAll("#jobTypeGroup input[type=checkbox]").forEach(cb => cb.checked = false);
+  document.getElementById("otherJobTypeText").value = "";
+  if (data.jobTypes) {
+    document.querySelectorAll("#jobTypeGroup input[type=checkbox]").forEach(cb => {
+      if (data.jobTypes.includes(cb.value)) cb.checked = true;
+    });
+    const other = data.jobTypes.find(t => !["ส่งมอบ","ฝึกอบรม","ออกแสดงสินค้า","ตรวจเช็ค/ซ่อม","Visit","อื่นๆ"].includes(t));
+    if (other) {
+      document.getElementById("otherJobTypeCheck").checked = true;
+      document.getElementById("otherJobTypeText").value = other;
+    }
+  }
+
+  titleList.querySelectorAll("input[type=checkbox]").forEach(cb=> cb.checked = data.workers.includes(cb.value));
+  assignedByList.querySelectorAll("input[type=checkbox]").forEach(cb=> cb.checked = data.assigners.includes(cb.value));
+  updateDropdownButton(titleList,titleBtn);
+  updateDropdownButton(assignedByList,assignedByBtn);
+}
+
+window.printEvent = async id => {
+  const docRef = doc(db,"events",id);
+  const docSnap = await getDoc(docRef);
+  const data = docSnap.data();
+  if(!data) return alert("ไม่พบข้อมูล");
+
+  const url = new URL("report.html", window.location.href);
+  url.searchParams.set("location", data.location);
+  url.searchParams.set("details", data.details);
+  url.searchParams.set("start", data.start);
+  url.searchParams.set("end", data.end);
+  url.searchParams.set("workers", (data.workers||[]).join(", "));
+  url.searchParams.set("assigners", (data.assigners||[]).join(", "));
+  url.searchParams.set("jobTypes", (data.jobTypes||[]).join(", "));
+  url.searchParams.set("jobNumber", data.jobNumber || "");
+  window.open(url, "_blank");
+};
+
+document.getElementById("eventForm").addEventListener("submit", async e=>{
+  e.preventDefault();
+  const id = document.getElementById("eventId").value;
+  const jobNumber = document.getElementById("jobNumber").value.trim();
+  const location = document.getElementById("location").value.trim();
+  const details = document.getElementById("details").value.trim();
+  const start = document.getElementById("start").value;
+  const end = document.getElementById("end").value;
+  const workers = Array.from(titleList.querySelectorAll("input[type=checkbox]:checked")).map(cb=>cb.value);
+  const assigners = Array.from(assignedByList.querySelectorAll("input[type=checkbox]:checked")).map(cb=>cb.value);
+
+  let jobTypes = Array.from(document.querySelectorAll("#jobTypeGroup input[type=checkbox]:checked")).map(cb=>cb.value);
+  if(document.getElementById("otherJobTypeCheck").checked){
+    const otherText = document.getElementById("otherJobTypeText").value.trim();
+    if(otherText) jobTypes = jobTypes.filter(t=>"อื่นๆ"!==t).concat(otherText);
+  }
+
+  try {
+    if(id){
+      const docRef = doc(db,"events",id);
+      const docSnap = await getDoc(docRef);
+      const data = docSnap.data();
+      if (data.status === "อนุมัติ") {
+        alert("ไม่สามารถแก้ไขงานที่อนุมัติแล้วได้");
+        return;
+      }
+      await updateDoc(docRef, {jobNumber, location, details, start, end, workers, assigners, jobTypes});
+      alert("แก้ไขเรียบร้อย");
+    } else {
+      await addDoc(collection(db,"events"), {
+        jobNumber, location, details, start, end, workers, assigners, jobTypes,
+        status: "รออนุมัติ"
+      });
+      alert("บันทึกเรียบร้อย");
+    }
+    document.getElementById("eventForm").reset();
+    loadEvents();
+  } catch(err){
+    console.error(err);
+    alert("เกิดข้อผิดพลาด");
+  }
+});
+
+function updateDropdownButton(listEl, btnEl){
+  const selected = Array.from(listEl.querySelectorAll("input[type=checkbox]:checked")).map(cb=>cb.value);
+  btnEl.innerHTML = selected.map(n=>`<span class="selected-name">${n}</span>`).join(" ") || "เลือกชื่อ";
+}
+
+titleBtn.addEventListener("click", (e)=> {
+  e.stopPropagation();
+  titleList.style.display = titleList.style.display==="block"?"none":"block";
+  assignedByList.style.display = "none";
+});
+assignedByBtn.addEventListener("click", (e)=> {
+  e.stopPropagation();
+  assignedByList.style.display = assignedByList.style.display==="block"?"none":"block";
+  titleList.style.display = "none";
+});
+
+titleList.addEventListener("change", () => {
+  updateDropdownButton(titleList, titleBtn);
+  titleList.style.display = "none"; // ✅ ปิด dropdown หลังเลือก
+});
+assignedByList.addEventListener("change", () => {
+  updateDropdownButton(assignedByList, assignedByBtn);
+  assignedByList.style.display = "none"; // ✅ ปิด dropdown หลังเลือก
+});
+
+// ✅ ปิด dropdown ทั้งหมดเมื่อคลิกข้างนอก
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".dropdown")) {
+    titleList.style.display = "none";
+    assignedByList.style.display = "none";
+  }
+});
+
+async function loadNames() {
+  titleList.innerHTML = "";
+  assignedByList.innerHTML = "";
+
+  const usedNames = new Set();
+  const eventsSnap = await getDocs(collection(db, "events"));
+  eventsSnap.forEach(docSnap => {
+    const data = docSnap.data();
+    if (data.status !== "เรียบร้อย" && data.status !== "ไม่เรียบร้อย") {
+      (data.workers || []).forEach(n => usedNames.add(n));
+      (data.assigners || []).forEach(n => usedNames.add(n));
+    }
+  });
+
+  const workersSnap = await getDocs(collection(db, "workers"));
+  workersSnap.forEach(docSnap => {
+    const name = docSnap.data().name;
+    const disabled = usedNames.has(name);
+    titleList.innerHTML += `
+      <label style="opacity:${disabled ? 0.5 : 1}">
+        <input type="checkbox" value="${name}" ${disabled ? "disabled" : ""}> ${name}
+        ${disabled ? "🚫" : ""}
+      </label>`;
+  });
+
+  const assignersSnap = await getDocs(collection(db, "assigners"));
+  assignersSnap.forEach(docSnap => {
+    const name = docSnap.data().name;
+    assignedByList.innerHTML += `
+      <label>
+        <input type="checkbox" value="${name}"> ${name}
+      </label>`;
+  });
+}
+
+loadEvents();
+loadNames();
+</script>
+
+
+</body>
+</html>
